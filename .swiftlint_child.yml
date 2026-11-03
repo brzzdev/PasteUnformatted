@@ -1,0 +1,8 @@
+deployment_target:
+  macOS_deployment_target: 14.0
+
+excluded:
+  - .build
+  - "**/.build"
+  - .git
+  - Build
