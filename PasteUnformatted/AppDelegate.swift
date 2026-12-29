@@ -6,25 +6,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 	private let swap = PlainTextSwap(pasteboard: .general)
 
 	func applicationDidFinishLaunching(_ notification: Notification) {
-		let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue(): true] as CFDictionary
-		if AXIsProcessTrustedWithOptions(options) {
-			setupEventTap()
-			return
-		}
-
 		Task {
-			while !AXIsProcessTrusted() {
+			if startEventTap() { return }
+
+			explainAccess()
+			// Trust checks stay false in a running process after the grant, but creating the tap works.
+			while !startEventTap() {
 				try? await Task.sleep(for: .seconds(1))
 			}
-			setupEventTap()
-		}
-	}
-
-	private func scheduleRestore() {
-		restoreTask?.cancel()
-		restoreTask = Task {
-			try await Task.sleep(for: .milliseconds(100))
-			swap.restore()
 		}
 	}
 
@@ -36,7 +25,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 		return false
 	}
 
-	private func setupEventTap() {
+	private func explainAccess() {
+		let alert = NSAlert()
+		alert.messageText = "PasteUnformatted needs your permission"
+		alert.informativeText = "To catch the paste shortcut, click + in System Settings, choose PasteUnformatted, then Override System Protections."
+		alert.addButton(withTitle: "Open System Settings")
+		alert.addButton(withTitle: "Not Now")
+		guard
+			alert.runModal() == .alertFirstButtonReturn,
+			let settings =
+			URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
+		else { return }
+		NSWorkspace.shared.open(settings)
+	}
+
+	private func scheduleRestore() {
+		restoreTask?.cancel()
+		restoreTask = Task {
+			try await Task.sleep(for: .milliseconds(100))
+			swap.restore()
+		}
+	}
+
+	private func startEventTap() -> Bool {
 		let eventMask = CGEventMask(1 << CGEventType.keyDown.rawValue)
 
 		let tapRef = Unmanaged.passUnretained(self).toOpaque()
@@ -74,17 +85,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 				},
 				userInfo: tapRef,
 			)
-		else {
-			let alert = NSAlert()
-			alert.messageText = "Failed to create event tap"
-			alert.informativeText = "Make sure Accessibility is enabled for this app in System Settings → Privacy & Security → Accessibility, then relaunch."
-			alert.runModal()
-			return
-		}
+		else { return false }
 
 		eventTap = tap
 		let runLoopSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
 		CFRunLoopAddSource(CFRunLoopGetCurrent(), runLoopSource, .commonModes)
 		CGEvent.tapEnable(tap: tap, enable: true)
+		return true
 	}
 }
