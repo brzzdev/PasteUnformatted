@@ -4,14 +4,20 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 	private var eventTap: CFMachPort?
 
 	func applicationDidFinishLaunching(_ notification: Notification) {
-		NSApp.setActivationPolicy(.accessory)
-
 		if !AXIsProcessTrusted() {
 			let options = [kAXTrustedCheckOptionPrompt.takeRetainedValue(): true] as CFDictionary
 			AXIsProcessTrustedWithOptions(options)
 		}
 
 		setupEventTap()
+	}
+
+	func applicationShouldHandleReopen(
+		_ sender: NSApplication,
+		hasVisibleWindows flag: Bool,
+	) -> Bool {
+		UserDefaults.standard.set(true, forKey: PasteUnformattedApp.isInsertedKey)
+		return false
 	}
 
 	private func setupEventTap() {
