@@ -7,27 +7,29 @@ struct PlainTextSwapTests {
 		let pasteboard = NSPasteboard.withUniqueName()
 		defer { pasteboard.releaseGlobally() }
 		let concealedType = NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")
+		let filenamesType = NSPasteboard.PasteboardType("NSFilenamesPboardType")
 		let transientType = NSPasteboard.PasteboardType("org.nspasteboard.TransientType")
-		pasteboard.declareTypes([.rtf, .html, .string, concealedType], owner: nil)
+		pasteboard.declareTypes([filenamesType, .rtf, .html, .string, concealedType], owner: nil)
+		pasteboard.setPropertyList(["/missing/a", "/missing/b"], forType: filenamesType)
 		pasteboard.setString("{\\rtf1 hi}", forType: .rtf)
 		pasteboard.setString("<b>hi</b>", forType: .html)
 		pasteboard.setString("hi", forType: .string)
-		let secondItem = NSPasteboardItem()
-		secondItem.setString("second", forType: .string)
-		pasteboard.writeObjects([secondItem])
+		let lastItem = NSPasteboardItem()
+		lastItem.setString("last", forType: .string)
+		pasteboard.writeObjects([lastItem])
 		let originalTypes = try #require(pasteboard.pasteboardItems).map(\.types)
 		let swap = PlainTextSwap(pasteboard: pasteboard)
 
 		#expect(swap.begin())
 		#expect(swap.begin())
-		#expect(pasteboard.string(forType: .string) == "hi\nsecond")
+		#expect(pasteboard.string(forType: .string) == "hi\nlast")
 		#expect(pasteboard.string(forType: .rtf) == nil)
 		#expect(pasteboard.string(forType: transientType) != nil)
 
 		swap.restore()
 		#expect(pasteboard.pasteboardItems?.map(\.types) == originalTypes)
 		#expect(pasteboard.pasteboardItems?.first?.string(forType: .rtf) == "{\\rtf1 hi}")
-		#expect(pasteboard.pasteboardItems?.last?.string(forType: .string) == "second")
+		#expect(pasteboard.pasteboardItems?.last?.string(forType: .string) == "last")
 	}
 
 	@Test
