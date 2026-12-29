@@ -7,6 +7,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 	private var restoreTask: Task<Void, Error>?
 	private let swap = PlainTextSwap(pasteboard: .general)
 
+	private var isAccessMissing: Bool {
+		// macOS disables the tap when access is removed.
+		eventTap.map { !CGEvent.tapIsEnabled(tap: $0) } ?? true
+	}
+
 	static func main() {
 		let appDelegate = AppDelegate()
 		NSApplication.shared.delegate = appDelegate
@@ -16,19 +21,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 	}
 
 	func applicationDidFinishLaunching(_ notification: Notification) {
-		let menuBarItem = MenuBarItem()
-		self.menuBarItem = menuBarItem
+		menuBarItem = MenuBarItem(isAccessMissing: { [weak self] in self?.isAccessMissing == true })
 
 		Task {
 			if startEventTap() { return }
 
-			menuBarItem.isAccessMissing = true
 			explainAccess()
 			// Trust checks stay false in a running process after the grant, but creating the tap works.
 			while !startEventTap() {
 				try? await Task.sleep(for: .seconds(1))
 			}
-			menuBarItem.isAccessMissing = false
 		}
 	}
 

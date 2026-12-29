@@ -2,15 +2,12 @@ import AppKit
 import ServiceManagement
 
 final class MenuBarItem: NSObject, NSMenuDelegate {
-	var isAccessMissing = false {
-		didSet { allowPasteShortcutItem.isHidden = !isAccessMissing }
-	}
-
 	private let allowPasteShortcutItem = NSMenuItem(
 		title: "Allow Paste Shortcut…",
 		action: #selector(AppDelegate.explainAccess),
 		keyEquivalent: "",
 	)
+	private let isAccessMissing: () -> Bool
 	private let launchAtLoginItem = NSMenuItem(
 		title: "Launch at Login",
 		action: #selector(launchAtLoginChosen),
@@ -18,10 +15,10 @@ final class MenuBarItem: NSObject, NSMenuDelegate {
 	)
 	private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
 
-	override init() {
+	init(isAccessMissing: @escaping () -> Bool) {
+		self.isAccessMissing = isAccessMissing
 		super.init()
 
-		allowPasteShortcutItem.isHidden = true
 		launchAtLoginItem.target = self
 
 		let menu = NSMenu()
@@ -42,6 +39,7 @@ final class MenuBarItem: NSObject, NSMenuDelegate {
 	}
 
 	func menuNeedsUpdate(_ menu: NSMenu) {
+		allowPasteShortcutItem.isHidden = !isAccessMissing()
 		launchAtLoginItem.state = SMAppService.mainApp.status == .enabled ? .on : .off
 	}
 
@@ -59,9 +57,9 @@ final class MenuBarItem: NSObject, NSMenuDelegate {
 				try service.register()
 			}
 		} catch {
-			guard service.status == .requiresApproval else {
+			if service.status != .requiresApproval {
+				NSApplication.shared.activate()
 				NSApplication.shared.presentError(error)
-				return
 			}
 		}
 		if service.status == .requiresApproval {
