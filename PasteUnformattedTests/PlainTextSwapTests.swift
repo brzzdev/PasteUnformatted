@@ -1,32 +1,33 @@
 import AppKit
 import Testing
 
-@MainActor
 struct PlainTextSwapTests {
 	@Test
 	func `repeated pastes restore the original contents`() throws {
 		let pasteboard = NSPasteboard.withUniqueName()
 		defer { pasteboard.releaseGlobally() }
-		let item = NSPasteboardItem()
-		item.setString("<b>hi</b>", forType: .html)
-		item.setString("{\\rtf1 hi}", forType: .rtf)
-		item.setString("hi", forType: .string)
-		item.setString("https://example.com", forType: .URL)
-		pasteboard.clearContents()
-		pasteboard.writeObjects([item])
+		let concealedType = NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")
+		let transientType = NSPasteboard.PasteboardType("org.nspasteboard.TransientType")
+		pasteboard.declareTypes([.rtf, .html, .string, concealedType], owner: nil)
+		pasteboard.setString("{\\rtf1 hi}", forType: .rtf)
+		pasteboard.setString("<b>hi</b>", forType: .html)
+		pasteboard.setString("hi", forType: .string)
+		let secondItem = NSPasteboardItem()
+		secondItem.setString("second", forType: .string)
+		pasteboard.writeObjects([secondItem])
 		let originalTypes = try #require(pasteboard.pasteboardItems).map(\.types)
 		let swap = PlainTextSwap(pasteboard: pasteboard)
 
 		#expect(swap.begin())
 		#expect(swap.begin())
-		#expect(pasteboard.string(forType: .string) == "hi")
+		#expect(pasteboard.string(forType: .string) == "hi\nsecond")
 		#expect(pasteboard.string(forType: .rtf) == nil)
-		#expect(pasteboard
-			.string(forType: NSPasteboard.PasteboardType("org.nspasteboard.TransientType")) != nil)
+		#expect(pasteboard.string(forType: transientType) != nil)
 
 		swap.restore()
 		#expect(pasteboard.pasteboardItems?.map(\.types) == originalTypes)
-		#expect(pasteboard.string(forType: .rtf) == "{\\rtf1 hi}")
+		#expect(pasteboard.pasteboardItems?.first?.string(forType: .rtf) == "{\\rtf1 hi}")
+		#expect(pasteboard.pasteboardItems?.last?.string(forType: .string) == "second")
 	}
 
 	@Test
@@ -43,5 +44,41 @@ struct PlainTextSwapTests {
 		swap.restore()
 
 		#expect(pasteboard.string(forType: .string) == "new")
+	}
+
+	@Test
+	func `a copy made while the original is read survives`() {
+		let pasteboard = NSPasteboard.withUniqueName()
+		defer { pasteboard.releaseGlobally() }
+		let provider = CopyingProvider(pasteboard: pasteboard)
+		let item = NSPasteboardItem()
+		item.setString("old", forType: .string)
+		item.setDataProvider(provider, forTypes: [.html])
+		pasteboard.clearContents()
+		pasteboard.writeObjects([item])
+		let swap = PlainTextSwap(pasteboard: pasteboard)
+
+		#expect(!swap.begin())
+		swap.restore()
+
+		#expect(pasteboard.string(forType: .string) == "new")
+	}
+}
+
+private final class CopyingProvider: NSObject, NSPasteboardItemDataProvider {
+	private let pasteboard: NSPasteboard
+
+	init(pasteboard: NSPasteboard) {
+		self.pasteboard = pasteboard
+	}
+
+	func pasteboard(
+		_: NSPasteboard?,
+		item: NSPasteboardItem,
+		provideDataForType type: NSPasteboard.PasteboardType,
+	) {
+		item.setString("<b>old</b>", forType: type)
+		pasteboard.clearContents()
+		pasteboard.setString("new", forType: .string)
 	}
 }

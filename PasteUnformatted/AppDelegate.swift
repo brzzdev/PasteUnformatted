@@ -25,6 +25,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 		return false
 	}
 
+	func applicationWillTerminate(_ notification: Notification) {
+		swap.restore()
+	}
+
 	private func explainAccess() {
 		let alert = NSAlert()
 		alert.messageText = "PasteUnformatted needs your permission"
@@ -43,6 +47,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 		restoreTask?.cancel()
 		restoreTask = Task {
 			try await Task.sleep(for: .milliseconds(100))
+			// A sleep that has already finished doesn't throw when the next press cancels it.
+			try Task.checkCancellation()
 			swap.restore()
 		}
 	}
