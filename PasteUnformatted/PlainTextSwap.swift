@@ -25,8 +25,7 @@ final class PlainTextSwap {
 		pending = (pasteboard.clearContents(), originalItems)
 		// Other processes can read between these writes, so the marker goes first.
 		pasteboard.setString("", forType: Self.transientType)
-		pasteboard.setString(string, forType: .string)
-		return true
+		return pasteboard.setString(string, forType: .string)
 	}
 
 	func restore() {
@@ -47,8 +46,8 @@ final class PlainTextSwap {
 
 	private func pasteboardItem(from item: Item) -> NSPasteboardItem {
 		let pasteboardItem = NSPasteboardItem()
-		for case let (type, data?) in item {
-			pasteboardItem.setData(data, forType: type)
+		for (type, data) in item {
+			pasteboardItem.setData(data ?? Data(), forType: type)
 		}
 		return pasteboardItem
 	}

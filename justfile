@@ -6,10 +6,6 @@ swiftformat_base := "/tmp/swiftformat-base"
 build:
     xcodebuild -project PasteUnformatted.xcodeproj -scheme PasteUnformatted -configuration Debug build
 
-# Run the unit tests
-test:
-    xcodebuild -project PasteUnformatted.xcodeproj -scheme PasteUnformatted -configuration Debug -destination 'platform=macOS' test
-
 [private]
 fetch-swiftformat-config:
     curl -sL https://raw.githubusercontent.com/brzzdev/Configs/main/Swift/swiftformat -o {{ swiftformat_base }}
@@ -21,3 +17,7 @@ format: fetch-swiftformat-config
 # Lint Swift sources
 lint:
     swiftlint
+
+# Run the unit tests
+test:
+    xcodebuild -project PasteUnformatted.xcodeproj -scheme PasteUnformatted -configuration Debug -destination 'platform=macOS' test

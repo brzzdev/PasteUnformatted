@@ -32,7 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 	private func explainAccess() {
 		let alert = NSAlert()
 		alert.messageText = "PasteUnformatted needs your permission"
-		alert.informativeText = "To catch the paste shortcut, click + in System Settings, choose PasteUnformatted, then Override System Protections."
+		alert.informativeText = "To catch the paste shortcut, go to Privacy & Security > Accessibility in System Settings, click +, choose PasteUnformatted, then Override System Protections."
 		alert.addButton(withTitle: "Open System Settings")
 		alert.addButton(withTitle: "Not Now")
 		guard
