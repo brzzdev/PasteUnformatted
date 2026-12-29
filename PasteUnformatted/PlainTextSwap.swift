@@ -15,6 +15,7 @@ final class PlainTextSwap {
 		let originalItems = (pasteboard.pasteboardItems ?? []).map(copy)
 		pasteboard.clearContents()
 		pasteboard.setString(string, forType: .string)
+		pasteboard.setString("", forType: .transient)
 		pending = (pasteboard.changeCount, originalItems)
 		return true
 	}
@@ -35,4 +36,8 @@ final class PlainTextSwap {
 		}
 		return copy
 	}
+}
+
+extension NSPasteboard.PasteboardType {
+	fileprivate static let transient = Self("org.nspasteboard.TransientType")
 }

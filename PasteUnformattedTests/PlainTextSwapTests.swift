@@ -21,6 +21,8 @@ struct PlainTextSwapTests {
 		#expect(swap.begin())
 		#expect(pasteboard.string(forType: .string) == "hi")
 		#expect(pasteboard.string(forType: .rtf) == nil)
+		#expect(pasteboard
+			.string(forType: NSPasteboard.PasteboardType("org.nspasteboard.TransientType")) != nil)
 
 		swap.restore()
 		#expect(pasteboard.pasteboardItems?.map(\.types) == originalTypes)
