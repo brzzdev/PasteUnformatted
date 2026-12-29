@@ -1,15 +1,31 @@
 import AppKit
 
-class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate {
 	private var eventTap: CFMachPort?
+	private var restoreTask: Task<Void, Error>?
+	private let swap = PlainTextSwap(pasteboard: .general)
 
 	func applicationDidFinishLaunching(_ notification: Notification) {
-		if !AXIsProcessTrusted() {
-			let options = [kAXTrustedCheckOptionPrompt.takeRetainedValue(): true] as CFDictionary
-			AXIsProcessTrustedWithOptions(options)
+		let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue(): true] as CFDictionary
+		if AXIsProcessTrustedWithOptions(options) {
+			setupEventTap()
+			return
 		}
 
-		setupEventTap()
+		Task {
+			while !AXIsProcessTrusted() {
+				try? await Task.sleep(for: .seconds(1))
+			}
+			setupEventTap()
+		}
+	}
+
+	private func scheduleRestore() {
+		restoreTask?.cancel()
+		restoreTask = Task {
+			try await Task.sleep(for: .milliseconds(100))
+			swap.restore()
+		}
 	}
 
 	func applicationShouldHandleReopen(
@@ -48,40 +64,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 					let isV = keyCode == 9
 					let hasRequired = flags.contains([.maskControl, .maskShift, .maskAlternate, .maskCommand])
 
-					guard isV, hasRequired else {
+					guard isV, hasRequired, appDelegate.swap.begin() else {
 						return Unmanaged.passUnretained(event)
 					}
-
-					let pasteboard = NSPasteboard.general
-					guard let string = pasteboard.string(forType: .string) else {
-						return Unmanaged.passUnretained(event)
-					}
-
-					let savedItems = (pasteboard.pasteboardItems ?? [])
-						.map { item in
-							var dict = [NSPasteboard.PasteboardType: Data]()
-							for type in item.types {
-								if let data = item.data(forType: type) {
-									dict[type] = data
-								}
-							}
-							return dict
-						}
-						.filter { !$0.isEmpty }
-
-					pasteboard.clearContents()
-					pasteboard.setString(string, forType: .string)
-
-					DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-						pasteboard.clearContents()
-						for itemData in savedItems {
-							let item = NSPasteboardItem()
-							for (type, data) in itemData {
-								item.setData(data, forType: type)
-							}
-							pasteboard.writeObjects([item])
-						}
-					}
+					appDelegate.scheduleRestore()
 
 					event.flags = .maskCommand
 					return Unmanaged.passUnretained(event)
