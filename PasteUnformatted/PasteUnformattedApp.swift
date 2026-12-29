@@ -2,12 +2,20 @@ import SwiftUI
 
 @main
 struct PasteUnformattedApp: App {
+	static let isInsertedKey = "isMenuBarItemInserted"
+
 	@NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
 
-	@State private var isInserted = true
+	@AppStorage(isInsertedKey) private var isInserted = true
 
 	var body: some Scene {
-		MenuBarExtra("Paste Unformatted", systemImage: "doc.on.clipboard", isInserted: $isInserted) {
+		// Unless `body` reads the value itself, SwiftUI re-inserts an item the user removes.
+		_ = isInserted
+		return MenuBarExtra(
+			"Paste Unformatted",
+			systemImage: "doc.on.clipboard",
+			isInserted: $isInserted,
+		) {
 			LaunchAtLoginToggle()
 			Divider()
 			Button("Quit") {
