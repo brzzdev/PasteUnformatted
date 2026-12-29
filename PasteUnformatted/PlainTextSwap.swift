@@ -24,32 +24,24 @@ final class PlainTextSwap {
 
 		pending = (pasteboard.clearContents(), originalItems)
 		// Other processes can read between these writes, so the marker goes first.
-		guard
-			pasteboard.setString("", forType: Self.transientType),
-			pasteboard.setString(string, forType: .string)
-		else {
-			restore()
-			return false
-		}
-		return true
+		pasteboard.setString("", forType: Self.transientType)
+		return pasteboard.setString(string, forType: .string)
 	}
 
 	func restore() {
 		defer { pending = nil }
-		guard
-			let pending,
-			pasteboard.changeCount == pending.changeCount,
-			let firstItem = pending.originalItems.first
-		else { return }
+		guard let pending, pasteboard.changeCount == pending.changeCount else { return }
 
+		guard pending.originalItems.count == 1 else {
+			pasteboard.clearContents()
+			pasteboard.writeObjects(pending.originalItems.map(pasteboardItem))
+			return
+		}
 		// Unlike writeObjects, declareTypes keeps the type order and types without data.
-		pasteboard.declareTypes(firstItem.map(\.type), owner: nil)
-		for case let (type, data?) in firstItem {
+		pasteboard.declareTypes(pending.originalItems[0].map(\.type), owner: nil)
+		for case let (type, data?) in pending.originalItems[0] {
 			pasteboard.setData(data, forType: type)
 		}
-		// AppKit recreates the other files' items from a legacy file list on the first.
-		let recreatedCount = pasteboard.pasteboardItems?.count ?? 1
-		pasteboard.writeObjects(pending.originalItems.dropFirst(recreatedCount).map(pasteboardItem))
 	}
 
 	private func pasteboardItem(from item: Item) -> NSPasteboardItem {
