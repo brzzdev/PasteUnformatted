@@ -1,19 +1,34 @@
 import AppKit
 
+@main
 final class AppDelegate: NSObject, NSApplicationDelegate {
 	private var eventTap: CFMachPort?
+	private var menuBarItem: MenuBarItem?
 	private var restoreTask: Task<Void, Error>?
 	private let swap = PlainTextSwap(pasteboard: .general)
 
+	static func main() {
+		let appDelegate = AppDelegate()
+		NSApplication.shared.delegate = appDelegate
+		withExtendedLifetime(appDelegate) {
+			NSApplication.shared.run()
+		}
+	}
+
 	func applicationDidFinishLaunching(_ notification: Notification) {
+		let menuBarItem = MenuBarItem()
+		self.menuBarItem = menuBarItem
+
 		Task {
 			if startEventTap() { return }
 
+			menuBarItem.isAccessMissing = true
 			explainAccess()
 			// Trust checks stay false in a running process after the grant, but creating the tap works.
 			while !startEventTap() {
 				try? await Task.sleep(for: .seconds(1))
 			}
+			menuBarItem.isAccessMissing = false
 		}
 	}
 
@@ -21,7 +36,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 		_ sender: NSApplication,
 		hasVisibleWindows flag: Bool,
 	) -> Bool {
-		UserDefaults.standard.set(true, forKey: PasteUnformattedApp.isInsertedKey)
+		menuBarItem?.show()
 		return false
 	}
 
@@ -29,12 +44,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 		swap.restore()
 	}
 
-	private func explainAccess() {
+	@objc
+	func explainAccess() {
 		let alert = NSAlert()
 		alert.messageText = "PasteUnformatted needs your permission"
 		alert.informativeText = "To catch the paste shortcut, go to Privacy & Security > Accessibility in System Settings, click +, choose PasteUnformatted, then Override System Protections."
 		alert.addButton(withTitle: "Open System Settings")
 		alert.addButton(withTitle: "Not Now")
+		NSApplication.shared.activate()
 		guard
 			alert.runModal() == .alertFirstButtonReturn,
 			let settings =
