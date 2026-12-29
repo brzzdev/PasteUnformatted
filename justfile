@@ -17,3 +17,7 @@ format: fetch-swiftformat-config
 # Lint Swift sources
 lint:
     swiftlint
+
+# Run the unit tests
+test:
+    xcodebuild -project PasteUnformatted.xcodeproj -scheme PasteUnformatted -configuration Debug -destination 'platform=macOS' test

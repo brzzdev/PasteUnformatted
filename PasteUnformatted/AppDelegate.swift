@@ -1,15 +1,20 @@
 import AppKit
 
-class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate {
 	private var eventTap: CFMachPort?
+	private var restoreTask: Task<Void, Error>?
+	private let swap = PlainTextSwap(pasteboard: .general)
 
 	func applicationDidFinishLaunching(_ notification: Notification) {
-		if !AXIsProcessTrusted() {
-			let options = [kAXTrustedCheckOptionPrompt.takeRetainedValue(): true] as CFDictionary
-			AXIsProcessTrustedWithOptions(options)
-		}
+		Task {
+			if startEventTap() { return }
 
-		setupEventTap()
+			explainAccess()
+			// Trust checks stay false in a running process after the grant, but creating the tap works.
+			while !startEventTap() {
+				try? await Task.sleep(for: .seconds(1))
+			}
+		}
 	}
 
 	func applicationShouldHandleReopen(
@@ -20,7 +25,35 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 		return false
 	}
 
-	private func setupEventTap() {
+	func applicationWillTerminate(_ notification: Notification) {
+		swap.restore()
+	}
+
+	private func explainAccess() {
+		let alert = NSAlert()
+		alert.messageText = "PasteUnformatted needs your permission"
+		alert.informativeText = "To catch the paste shortcut, go to Privacy & Security > Accessibility in System Settings, click +, choose PasteUnformatted, then Override System Protections."
+		alert.addButton(withTitle: "Open System Settings")
+		alert.addButton(withTitle: "Not Now")
+		guard
+			alert.runModal() == .alertFirstButtonReturn,
+			let settings =
+			URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
+		else { return }
+		NSWorkspace.shared.open(settings)
+	}
+
+	private func scheduleRestore() {
+		restoreTask?.cancel()
+		restoreTask = Task {
+			try await Task.sleep(for: .milliseconds(100))
+			// A sleep that has already finished doesn't throw when the next press cancels it.
+			try Task.checkCancellation()
+			swap.restore()
+		}
+	}
+
+	private func startEventTap() -> Bool {
 		let eventMask = CGEventMask(1 << CGEventType.keyDown.rawValue)
 
 		let tapRef = Unmanaged.passUnretained(self).toOpaque()
@@ -48,57 +81,22 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 					let isV = keyCode == 9
 					let hasRequired = flags.contains([.maskControl, .maskShift, .maskAlternate, .maskCommand])
 
-					guard isV, hasRequired else {
+					guard isV, hasRequired, appDelegate.swap.begin() else {
 						return Unmanaged.passUnretained(event)
 					}
-
-					let pasteboard = NSPasteboard.general
-					guard let string = pasteboard.string(forType: .string) else {
-						return Unmanaged.passUnretained(event)
-					}
-
-					let savedItems = (pasteboard.pasteboardItems ?? [])
-						.map { item in
-							var dict = [NSPasteboard.PasteboardType: Data]()
-							for type in item.types {
-								if let data = item.data(forType: type) {
-									dict[type] = data
-								}
-							}
-							return dict
-						}
-						.filter { !$0.isEmpty }
-
-					pasteboard.clearContents()
-					pasteboard.setString(string, forType: .string)
-
-					DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-						pasteboard.clearContents()
-						for itemData in savedItems {
-							let item = NSPasteboardItem()
-							for (type, data) in itemData {
-								item.setData(data, forType: type)
-							}
-							pasteboard.writeObjects([item])
-						}
-					}
+					appDelegate.scheduleRestore()
 
 					event.flags = .maskCommand
 					return Unmanaged.passUnretained(event)
 				},
 				userInfo: tapRef,
 			)
-		else {
-			let alert = NSAlert()
-			alert.messageText = "Failed to create event tap"
-			alert.informativeText = "Make sure Accessibility is enabled for this app in System Settings → Privacy & Security → Accessibility, then relaunch."
-			alert.runModal()
-			return
-		}
+		else { return false }
 
 		eventTap = tap
 		let runLoopSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
 		CFRunLoopAddSource(CFRunLoopGetCurrent(), runLoopSource, .commonModes)
 		CGEvent.tapEnable(tap: tap, enable: true)
+		return true
 	}
 }
